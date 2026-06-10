@@ -3,36 +3,34 @@
  * - submitOrderToTelegram — отправка заявки на серверный API
  */
 
-import type { ContactChannel } from '../types';
-
-const channelLabels: Record<ContactChannel, string> = {
-  whatsapp: 'WhatsApp',
-  telegram: 'Telegram',
-  phone: 'Звонок',
-};
+import type { FileAttachment } from './files';
+import { filesToAttachments } from './files';
 
 interface SubmitOrderParams {
   message: string;
-  channel: ContactChannel;
   clientName?: string;
   clientPhone?: string;
+  files?: File[];
 }
 
 /** Отправляет заявку в Telegram-группу через backend API */
 export async function submitOrderToTelegram({
   message,
-  channel,
   clientName,
   clientPhone,
+  files = [],
 }: SubmitOrderParams): Promise<void> {
+  const attachments = files.length > 0 ? await filesToAttachments(files) : [];
+
   const response = await fetch('/api/send-order', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       message,
-      channel: channelLabels[channel],
+      channel: 'Форма на сайте',
       clientName,
       clientPhone,
+      files: attachments,
     }),
   });
 
@@ -41,3 +39,5 @@ export async function submitOrderToTelegram({
     throw new Error(data.error ?? 'Не удалось отправить заявку');
   }
 }
+
+export type { FileAttachment };

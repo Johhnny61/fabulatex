@@ -1,6 +1,6 @@
 /**
  * Карта файла:
- * - ContactRequestModal — модальное окно выбора канала связи и ввода контактов
+ * - ContactRequestModal — модальное окно: мессенджеры сразу, бот — по кнопке «Отправить»
  */
 
 import { useEffect, useState } from 'react';
@@ -15,6 +15,7 @@ interface ContactRequestModalProps {
   message: string;
   title?: string;
   submitLabel?: string;
+  attachments?: File[];
 }
 
 const channels: { id: ContactChannel; label: string; icon: typeof MessageCircle }[] = [
@@ -23,15 +24,15 @@ const channels: { id: ContactChannel; label: string; icon: typeof MessageCircle 
   { id: 'phone', label: 'Звонок', icon: Phone },
 ];
 
-/** Модальное окно выбора соцсети и ввода контактов клиента */
+/** Модальное окно: мессенджеры открываются сразу, бот — при отправке контактов */
 export default function ContactRequestModal({
   isOpen,
   onClose,
   message,
   title = 'Как с вами связаться?',
   submitLabel = 'Отправить заявку',
+  attachments = [],
 }: ContactRequestModalProps) {
-  const [channel, setChannel] = useState<ContactChannel | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
@@ -41,7 +42,6 @@ export default function ContactRequestModal({
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
-      setChannel(null);
       setName('');
       setPhone('');
       setError('');
@@ -55,10 +55,15 @@ export default function ContactRequestModal({
 
   if (!isOpen) return null;
 
-  /** Отправляет заявку в Telegram-группу и открывает выбранный канал */
+  /** Сразу открывает WhatsApp, Telegram или звонок с текстом заявки */
+  const handleChannelClick = (channel: ContactChannel) => {
+    openContactChannel(channel, message);
+  };
+
+  /** Отправляет заявку в Telegram-группу через бота (только с контактами) */
   const handleSubmit = async () => {
-    if (!channel) {
-      setError('Выберите способ связи');
+    if (!name.trim() && !phone.trim()) {
+      setError('Укажите имя или номер телефона');
       return;
     }
 
@@ -70,15 +75,13 @@ export default function ContactRequestModal({
     try {
       await submitOrderToTelegram({
         message: finalMessage,
-        channel,
         clientName: name,
         clientPhone: phone,
+        files: attachments,
       });
 
       setIsSuccess(true);
-      openContactChannel(channel, finalMessage);
-
-      setTimeout(() => onClose(), 1200);
+      setTimeout(() => onClose(), 1500);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка отправки заявки');
     } finally {
@@ -95,7 +98,10 @@ export default function ContactRequestModal({
           <X className="w-5 h-5" />
         </button>
 
-        <h3 className="font-serif text-xl font-medium pr-8 mb-6">{title}</h3>
+        <h3 className="font-serif text-xl font-medium pr-8 mb-2">{title}</h3>
+        <p className="text-sm text-graphite/50 dark:text-offwhite/50 mb-6">
+          Напишите нам напрямую или оставьте контакты — мы перезвоним
+        </p>
 
         <div className="grid grid-cols-3 gap-3 mb-6">
           {channels.map(({ id, label, icon: Icon }) => (
@@ -103,14 +109,10 @@ export default function ContactRequestModal({
               key={id}
               type="button"
               disabled={isSubmitting}
-              onClick={() => { setChannel(id); setError(''); }}
-              className={`flex flex-col items-center gap-2 p-4 rounded-2xl transition-all disabled:opacity-50 ${
-                channel === id
-                  ? 'bg-sage dark:bg-jade text-milk dark:text-night shadow-lg scale-105'
-                  : 'glass hover:shadow-md'
-              }`}
+              onClick={() => handleChannelClick(id)}
+              className="flex flex-col items-center gap-2 p-4 rounded-2xl glass hover:shadow-md hover:bg-sage/10 dark:hover:bg-jade/10 transition-all disabled:opacity-50"
             >
-              <Icon className="w-6 h-6" />
+              <Icon className="w-6 h-6 text-sage dark:text-jade" />
               <span className="text-xs font-medium">{label}</span>
             </button>
           ))}
@@ -126,6 +128,12 @@ export default function ContactRequestModal({
             </span>
           </div>
         </div>
+
+        {attachments.length > 0 && (
+          <p className="text-xs text-sage dark:text-jade mb-4">
+            📎 К заявке прикреплено файлов: {attachments.length}
+          </p>
+        )}
 
         <div className="space-y-4">
           <div>
@@ -160,13 +168,13 @@ export default function ContactRequestModal({
         {isSuccess && (
           <p className="mt-3 text-sm text-sage dark:text-jade flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
-            Заявка отправлена в Telegram
+            Заявка отправлена — мы свяжемся с вами
           </p>
         )}
 
         <button
           onClick={handleSubmit}
-          disabled={isSubmitting}
+          disabled={isSubmitting || isSuccess}
           className="w-full mt-6 flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-graphite dark:bg-jade text-milk dark:text-night font-semibold text-sm hover:shadow-xl transition-all disabled:opacity-60"
         >
           {isSubmitting ? (

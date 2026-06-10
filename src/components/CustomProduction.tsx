@@ -150,7 +150,13 @@ export default function CustomProduction() {
           </div>
         </div>
       </div>
-      <ContactRequestModal isOpen={contactOpen} onClose={() => setContactOpen(false)} message={requestMessage} title="Отправить заявку на пошив" />
+      <ContactRequestModal
+        isOpen={contactOpen}
+        onClose={() => { setContactOpen(false); setFiles([]); }}
+        message={requestMessage}
+        title="Отправить заявку на пошив"
+        attachments={files}
+      />
     </section>
   );
 }
