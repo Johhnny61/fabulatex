@@ -4,9 +4,10 @@
  */
 
 import { useEffect, useState } from 'react';
-import { X, MessageCircle, Send, Phone } from 'lucide-react';
+import { X, MessageCircle, Send, Phone, Loader2, CheckCircle2 } from 'lucide-react';
 import type { ContactChannel } from '../types';
 import { appendClientContact, openContactChannel } from '../utils/messaging';
+import { submitOrderToTelegram } from '../utils/submitOrder';
 
 interface ContactRequestModalProps {
   isOpen: boolean;
@@ -34,6 +35,8 @@ export default function ContactRequestModal({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -42,6 +45,8 @@ export default function ContactRequestModal({
       setName('');
       setPhone('');
       setError('');
+      setIsSubmitting(false);
+      setIsSuccess(false);
     } else {
       document.body.style.overflow = '';
     }
@@ -50,16 +55,35 @@ export default function ContactRequestModal({
 
   if (!isOpen) return null;
 
-  /** Отправляет заявку через выбранный канал */
-  const handleSubmit = () => {
+  /** Отправляет заявку в Telegram-группу и открывает выбранный канал */
+  const handleSubmit = async () => {
     if (!channel) {
       setError('Выберите способ связи');
       return;
     }
 
+    setIsSubmitting(true);
+    setError('');
+
     const finalMessage = appendClientContact(message, { name, phone });
-    openContactChannel(channel, finalMessage);
-    onClose();
+
+    try {
+      await submitOrderToTelegram({
+        message: finalMessage,
+        channel,
+        clientName: name,
+        clientPhone: phone,
+      });
+
+      setIsSuccess(true);
+      openContactChannel(channel, finalMessage);
+
+      setTimeout(() => onClose(), 1200);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка отправки заявки');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -67,11 +91,7 @@ export default function ContactRequestModal({
       <div className="absolute inset-0 bg-graphite/50 dark:bg-night/70 backdrop-blur-sm" onClick={onClose} />
 
       <div className="relative w-full md:max-w-md glass rounded-t-3xl md:rounded-3xl shadow-2xl animate-fade-in p-6 md:p-8">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-xl hover:bg-sage/10 transition-colors"
-          aria-label="Закрыть"
-        >
+        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-sage/10 transition-colors" aria-label="Закрыть">
           <X className="w-5 h-5" />
         </button>
 
@@ -82,8 +102,9 @@ export default function ContactRequestModal({
             <button
               key={id}
               type="button"
+              disabled={isSubmitting}
               onClick={() => { setChannel(id); setError(''); }}
-              className={`flex flex-col items-center gap-2 p-4 rounded-2xl transition-all ${
+              className={`flex flex-col items-center gap-2 p-4 rounded-2xl transition-all disabled:opacity-50 ${
                 channel === id
                   ? 'bg-sage dark:bg-jade text-milk dark:text-night shadow-lg scale-105'
                   : 'glass hover:shadow-md'
@@ -114,12 +135,12 @@ export default function ContactRequestModal({
             <input
               type="text"
               value={name}
+              disabled={isSubmitting}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ваше имя"
-              className="w-full px-4 py-3 rounded-2xl glass border-0 text-sm outline-none focus:ring-2 focus:ring-sage/40 dark:focus:ring-jade/40"
+              className="w-full px-4 py-3 rounded-2xl glass border-0 text-sm outline-none focus:ring-2 focus:ring-sage/40 dark:focus:ring-jade/40 disabled:opacity-50"
             />
           </div>
-
           <div>
             <label className="text-xs font-semibold uppercase tracking-widest text-graphite/50 dark:text-offwhite/50 mb-2 block">
               Номер телефона
@@ -127,22 +148,35 @@ export default function ContactRequestModal({
             <input
               type="tel"
               value={phone}
+              disabled={isSubmitting}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+7 (___) ___-__-__"
-              className="w-full px-4 py-3 rounded-2xl glass border-0 text-sm outline-none focus:ring-2 focus:ring-sage/40 dark:focus:ring-jade/40"
+              className="w-full px-4 py-3 rounded-2xl glass border-0 text-sm outline-none focus:ring-2 focus:ring-sage/40 dark:focus:ring-jade/40 disabled:opacity-50"
             />
           </div>
         </div>
 
-        {error && (
-          <p className="mt-3 text-sm text-rose dark:text-lavender">{error}</p>
+        {error && <p className="mt-3 text-sm text-rose dark:text-lavender">{error}</p>}
+        {isSuccess && (
+          <p className="mt-3 text-sm text-sage dark:text-jade flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4" />
+            Заявка отправлена в Telegram
+          </p>
         )}
 
         <button
           onClick={handleSubmit}
-          className="w-full mt-6 flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-graphite dark:bg-jade text-milk dark:text-night font-semibold text-sm hover:shadow-xl transition-all"
+          disabled={isSubmitting}
+          className="w-full mt-6 flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-graphite dark:bg-jade text-milk dark:text-night font-semibold text-sm hover:shadow-xl transition-all disabled:opacity-60"
         >
-          {submitLabel}
+          {isSubmitting ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" />
+              Отправка...
+            </>
+          ) : (
+            submitLabel
+          )}
         </button>
       </div>
     </div>
