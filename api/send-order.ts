@@ -4,7 +4,7 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { handleSendOrder } from '../server/handler';
+import { handleSendOrder } from './lib/handler';
 
 /** Serverless-обработчик POST /api/send-order */
 export default async function handler(req: VercelRequest, res: VercelResponse) {

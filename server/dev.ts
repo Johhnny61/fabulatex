@@ -6,7 +6,7 @@
 import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
-import { handleSendOrder } from './handler';
+import { handleSendOrder } from '../api/lib/handler';
 
 const app = express();
 const PORT = Number(process.env.API_PORT) || 3001;
