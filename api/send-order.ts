@@ -2,18 +2,25 @@
  * Карта файла:
  * - getTelegramConfig — конфиг из env
  * - formatOrderText — форматирование сообщения
- * - sendOrderToTelegram — отправка в Telegram
+ * - sendOrderToTelegram — отправка текста и вложений в Telegram
  * - handleSendOrder — обработка тела запроса
  * - handler — Vercel serverless endpoint POST /api/send-order
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
+interface FileAttachment {
+  name: string;
+  type: string;
+  data: string;
+}
+
 interface OrderBody {
   message?: string;
   channel?: string;
   clientName?: string;
   clientPhone?: string;
+  files?: FileAttachment[];
 }
 
 interface TelegramOrderPayload {
@@ -21,6 +28,7 @@ interface TelegramOrderPayload {
   channel?: string;
   clientName?: string;
   clientPhone?: string;
+  files?: FileAttachment[];
 }
 
 /** Возвращает конфиг Telegram из переменных окружения */
@@ -45,7 +53,7 @@ function formatOrderText(payload: TelegramOrderPayload): string {
   const lines = ['🆕 Новая заявка с сайта Fabula Tex', '', payload.message];
 
   if (payload.channel) {
-    lines.push('', `📲 Предпочитаемый способ связи: ${payload.channel}`);
+    lines.push('', `📲 Способ связи: ${payload.channel}`);
   }
 
   if (payload.clientName?.trim() || payload.clientPhone?.trim()) {
@@ -54,14 +62,20 @@ function formatOrderText(payload: TelegramOrderPayload): string {
     if (payload.clientPhone?.trim()) lines.push(`Телефон: ${payload.clientPhone.trim()}`);
   }
 
+  if (payload.files && payload.files.length > 0) {
+    lines.push('', `📎 Вложений: ${payload.files.length}`);
+  }
+
   return lines.join('\n');
 }
 
-/** Отправляет заявку в Telegram-группу */
-async function sendOrderToTelegram(payload: TelegramOrderPayload): Promise<void> {
-  const { token, chatId, topicId } = getTelegramConfig();
-  const text = formatOrderText(payload);
-
+/** Отправляет текстовое сообщение в Telegram */
+async function sendTelegramMessage(
+  token: string,
+  chatId: string,
+  topicId: number | undefined,
+  text: string,
+): Promise<void> {
   const body: Record<string, unknown> = {
     chat_id: chatId,
     text,
@@ -85,6 +99,58 @@ async function sendOrderToTelegram(payload: TelegramOrderPayload): Promise<void>
   }
 }
 
+/** Отправляет фото или документ в Telegram */
+async function sendTelegramFile(
+  token: string,
+  chatId: string,
+  topicId: number | undefined,
+  file: FileAttachment,
+  caption?: string,
+): Promise<void> {
+  const buffer = Buffer.from(file.data, 'base64');
+  const isImage = file.type.startsWith('image/');
+  const method = isImage ? 'sendPhoto' : 'sendDocument';
+  const field = isImage ? 'photo' : 'document';
+
+  const blob = new Blob([buffer], { type: file.type });
+  const formData = new FormData();
+  formData.append('chat_id', chatId);
+  formData.append(field, blob, file.name);
+
+  if (caption) {
+    formData.append('caption', caption);
+  }
+
+  if (topicId) {
+    formData.append('message_thread_id', String(topicId));
+  }
+
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  const data = await response.json() as { ok: boolean; description?: string };
+
+  if (!response.ok || !data.ok) {
+    throw new Error(data.description ?? `Telegram file error: ${response.status}`);
+  }
+}
+
+/** Отправляет заявку и вложения в Telegram-группу */
+async function sendOrderToTelegram(payload: TelegramOrderPayload): Promise<void> {
+  const { token, chatId, topicId } = getTelegramConfig();
+  const text = formatOrderText(payload);
+
+  await sendTelegramMessage(token, chatId, topicId, text);
+
+  if (!payload.files?.length) return;
+
+  for (const file of payload.files) {
+    await sendTelegramFile(token, chatId, topicId, file, `📎 ${file.name}`);
+  }
+}
+
 /** Обрабатывает запрос на отправку заявки в Telegram */
 export async function handleSendOrder(body: OrderBody): Promise<{ success: true }> {
   if (!body.message?.trim()) {
@@ -96,6 +162,7 @@ export async function handleSendOrder(body: OrderBody): Promise<{ success: true 
     channel: body.channel,
     clientName: body.clientName,
     clientPhone: body.clientPhone,
+    files: body.files,
   });
 
   return { success: true };
